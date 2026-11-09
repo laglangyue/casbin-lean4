@@ -37,7 +37,7 @@ lean_lib Casbin where
   precompileModules := true
 
 lean_lib CasbinTests where
-  roots := #[`Test.Extended]
+  roots := #[`Test.Extended, `Test.Verified, `Test.ProofAudit]
 
 @[default_target]
 lean_exe casbin where

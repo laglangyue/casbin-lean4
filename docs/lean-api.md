@@ -29,6 +29,12 @@ Import `Casbin`. The library exposes two layers: immutable `Enforcer` operations
 
 The correspondence is at the level of behavior and features. Go interfaces, reflection, goroutine scheduling, caches used only as optimizations, and internal helper structures are expressed using Lean types and runtime services rather than copied literally.
 
+## Verified authorization
+
+`Casbin.Verified.Enforcer.fromText`, `fromFiles`, and `ofEnforcer` create immutable snapshots for four canonical exact-match ACL/RBAC templates, with optional domains and allow-only policies. Their `enforce` and `enforceEx` methods take string requests and execute `Casbin.Verified.Engine.decide`, the function covered by the formal theorems. Unsupported dynamic configuration is rejected during conversion. Rebuild a snapshot after updating a general enforcer.
+
+The kernel proves authorization soundness and completeness, bounded role reachability, default denial, domain noninterference, valid explanations, and that deleting permissions or role edges cannot grant new access. API theorems connect successfully decoded string requests to that kernel. Parsing and model/policy conversion are tested but not formally verified. See [formal verification](formal-verification.md) for templates, assumptions, audit commands, and limitations.
+
 ## Values and contexts
 
 `Value` represents strings, booleans, Float numbers, property objects, arrays and null. Attribute paths such as `r.sub.Name` traverse objects. Use `Value.object [("Name", .text "alice"), ("Age", .number 21)]` for ABAC. String requests can opt into JSON decoding with `enableAcceptJsonRequest true`.

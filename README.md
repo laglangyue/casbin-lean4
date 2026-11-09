@@ -90,6 +90,22 @@ runtime.withTransaction fun tx => do
 
 完整的接口对应、状态语义及配置方式见 [Lean API](docs/lean-api.md)。
 
+## 形式化证明
+
+`Casbin.Verified.Enforcer` 提供带证明的严格授权接口，覆盖精确匹配 ACL、基础 RBAC 和域隔离。24 个手写定理证明授权必须有匹配策略、角色继承符合有界路径、无匹配时拒绝、解释来自有效策略、其他域不会干扰当前域，以及删除权限或角色不会新增授权。公共字符串接口调用同一个已证明的决策函数。
+
+```lean
+let strict ← Verified.Enforcer.fromText modelText policyText
+let decision ← strict.enforceEx ["alice", "report", "read"]
+```
+
+严格接口只接受规定的四种模型模板，未覆盖配置返回错误。证明范围、加载方式及定理清单见 [形式化证明](docs/formal-verification.md)，可运行示例见 `lean-examples/Verified.lean`。
+
+```sh
+lake env lean Test/ProofAudit.lean
+python3 scripts/run-lean.py lean-examples/Verified.lean
+```
+
 ## 移植范围
 
 | 部分 | 实现 |
@@ -126,7 +142,7 @@ TZ=UTC go run ./scripts/lean-reference > Test/data/arithmetic.json
 
 旧式 Go 匹配函数对非法正则返回 false/空字符串，matcher 包装函数返回错误；`evaluateLegacyBuiltin` 和普通 matcher 调用分别保留这两种语义。诊断文字不要求与 Go 完全相同。
 
-这是功能移植与程序测试，**没有形式化证明，也没有声称每个 Go API 和输入均百分之百等价**。下列语言和环境差异需要调用者了解：
+通用执行器的兼容性通过程序测试验证；严格接口另有上述形式化证明。**没有声称每个 Go API 和输入均百分之百等价，也没有证明完整运行系统的所有行为**。下列语言和环境差异需要调用者了解：
 
 - Go 反射对象、方法及函数值用 Lean 的 `Value`、`ValueFunction` 和 `RoleManager` 接口表达，Go 对象本身不能直接传入 Lean。第三方数据库适配器和网络消息中间件需要实现相应回调；本项目提供的是可运行接口与 SQLite 实现。
 - 无时区的日期字面量按 UTC 解析，Go 的 `govaluate` 使用本地时区；跨时区应用应使用带偏移的日期。RE2 固定为 2023-03-01，Unicode 表随该版本固定。

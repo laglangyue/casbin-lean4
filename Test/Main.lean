@@ -1,6 +1,8 @@
 import Casbin
 import Lean
 import Test.Extended
+import Test.Verified
+import Test.ProofAudit
 
 open Casbin Lean
 
@@ -164,6 +166,8 @@ private def conformance (root : System.FilePath) : IO Unit := do
   let mut suites := 0
   let mut failures := 0
   let mut skipped := 0
+  let mut verifiedSuites := 0
+  let mut verifiedRequests := 0
   for path in paths do
     let name := path.fileName.getD ""
     if let some (_, reason) := unsupported.find? (·.1 == name) then
@@ -172,6 +176,8 @@ private def conformance (root : System.FilePath) : IO Unit := do
       continue
     let data : ConformanceCase ← unwrap (fromJson? (← unwrap (Json.parse (← IO.FS.readFile path)) ))
     let e ← Enforcer.fromFiles (root / "data" / data.model) (root / "data" / data.policy)
+    let verified := Verified.Enforcer.ofEnforcer e
+    if let .ok _ := verified then verifiedSuites := verifiedSuites + 1
     let mut caseFailures := 0
     for test in data.tests do
       total := total + 1
@@ -185,16 +191,28 @@ private def conformance (root : System.FilePath) : IO Unit := do
       | .error error =>
         caseFailures := caseFailures + 1
         if caseFailures ≤ 3 then IO.println s!"FAIL {name} {repr test.request}: {error}"
+      if let .ok strict := verified then
+        verifiedRequests := verifiedRequests + 1
+        match strict.enforceEx test.request with
+        | .ok actual =>
+          if actual != expected then
+            caseFailures := caseFailures + 1
+            if caseFailures ≤ 3 then IO.println s!"FAIL verified {name} {repr test.request}: expected {repr expected}, got {repr actual}"
+        | .error error =>
+          caseFailures := caseFailures + 1
+          if caseFailures ≤ 3 then IO.println s!"FAIL verified {name} {repr test.request}: {error}"
     suites := suites + 1
     failures := failures + caseFailures
     IO.println s!"{if caseFailures == 0 then "PASS" else "FAIL"} {name}: {data.tests.length} requests, {caseFailures} failures"
   IO.println s!"Conformance: {suites} suites, {total} requests, {failures} failures, {skipped} unsupported suites"
+  IO.println s!"Verified subset: {verifiedSuites} suites, {verifiedRequests} Go reference requests"
   unless failures == 0 do throw (IO.userError "conformance failed")
 
 def main (args : List String) : IO UInt32 := do
   try
     regressions
     Extended.run
+    VerifiedTests.run
     let root := args.head? |>.getD ((← IO.getEnv "CASBIN_CONFORMANCE_DIR").getD "conformance")
     conformance root
     return 0
